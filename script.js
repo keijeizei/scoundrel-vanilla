@@ -15,9 +15,12 @@ class Card {
     switch (this.suit) {
       case "spade":
       case "club":
-        return `Deals ${this.value} damage. Weapon needs at least ${
-          this.value + 1
-        } durability to be used. Reduces weapon durability to ${this.value}.`;
+        if (state.weapon) {
+          return `Deals ${this.value} damage. Weapon needs at least ${
+            this.value + 1
+          } durability to be used. Reduces weapon durability to ${this.value}.`;
+        }
+        return `Deals ${this.value} damage.`;
       case "diamond":
         return `Deals ${this.value} attack to a monster. Durability will be reduced when used with a monster.`;
       case "heart":
