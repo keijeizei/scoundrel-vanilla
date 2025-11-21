@@ -362,6 +362,13 @@ function drinkPotion(card) {
   }
 
   state.selectedObject = null;
+
+  if (!canDrinkPotion) {
+    log(`Drank the ${card.getTitle()}, but it had no effect.`);
+    playCard(card);
+    return;
+  }
+
   let restoredHealth = Math.min(card.value, 20 - state.health);
   state.health = Math.min(20, state.health + card.value);
   canDrinkPotion = false;
