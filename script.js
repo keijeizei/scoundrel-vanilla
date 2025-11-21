@@ -625,6 +625,9 @@ state.subscribe("health", (newHealth) => {
   } else {
     healthEl.style.textShadow = glowStyle;
   }
+
+  // Set the color overlay on the d20
+  healthEl.style.setProperty("--health-color", color);
 });
 
 state.subscribe("deck", (newDeck) => {

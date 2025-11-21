@@ -140,6 +140,7 @@ hr {
   font-weight: bold;
   text-align: center;
   cursor: pointer;
+  position: relative;
 
   background-image: url('assets/d20.png');
   background-size: cover;
@@ -147,6 +148,26 @@ hr {
   background-repeat: no-repeat;
 
   transition: text-shadow 1s;
+}
+
+.health::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: var(--health-color, hsl(100, 100%, 50%));
+  mix-blend-mode: multiply;
+  opacity: 0.6;
+  pointer-events: none;
+  transition: background-color 1s;
+  -webkit-mask-image: url('assets/d20.png');
+  mask-image: url('assets/d20.png');
+  -webkit-mask-size: cover;
+  mask-size: cover;
+  -webkit-mask-position: center;
+  mask-position: center;
 }
 
 #run-button {
