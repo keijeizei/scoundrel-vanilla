@@ -180,6 +180,13 @@ hr {
   font-size: 0.8rem;
 }
 
+#score {
+  font-size: 0.8rem;
+  font-weight: bold;
+  margin-top: 5px;
+  display: none;
+}
+
 .restart-button {
   display: none;
   width: 100%;

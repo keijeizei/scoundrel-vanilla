@@ -29,6 +29,7 @@
       </div>
       <div class="prompt-container">
         <div id="prompt"></div>
+        <div id="score"></div>
         <button class="action-button restart-button green" id="restart-button">
           Play again
         </button>
@@ -202,6 +203,24 @@
           The goal of the game is to defeat all the monster cards while making
           sure your health does not go to 0.
         </p>
+        <h2>Scoring</h2>
+        <p>
+          The game ends when either your health reaches 0 or you make your way
+          through the entire Dungeon.
+        </p>
+        <ul>
+          <li>
+            <b>If you died:</b> Your score is all the remaining monsters' values
+            subtracted from your health (which is 0). This will be a negative value.
+          </li>
+          <li>
+            <b>If you survived:</b> Your score is your remaining health.
+          </li>
+          <li>
+            <b>Bonus:</b> If your health is 20 and your last card was a health
+            potion, your score will be 20 plus the potion's value.
+          </li>
+        </ul>
         <p><a href="#top">Back to Top</a></p>
       </div>
     </div>

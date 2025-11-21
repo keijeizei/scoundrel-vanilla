@@ -142,6 +142,7 @@ const MAX_OVERLAP_MARGIN = -60;
 const healthEl = document.getElementById("health");
 const cardCounterEl = document.getElementById("card-counter");
 const promptEl = document.getElementById("prompt");
+const scoreEl = document.getElementById("score");
 const restartButtonEl = document.getElementById("restart-button");
 
 const weaponEl = document.getElementById("weapon");
@@ -183,6 +184,8 @@ const state = createState({});
 
 let remainingMonsters = BASE_MONSTERS;
 let canDrinkPotion = true;
+let lastCardPlayed = null;
+let lastPotionHadNoEffect = false;
 
 /* UTILITY FUNCTIONS */
 function capitalizeFirstLetter(str) {
@@ -219,6 +222,8 @@ function initializeGame() {
   state.selectedObject = null;
   remainingMonsters = BASE_MONSTERS;
   canDrinkPotion = true;
+  lastCardPlayed = null;
+  lastPotionHadNoEffect = false;
 
   buildDeck();
   drawRoom();
@@ -324,7 +329,6 @@ function fightMonster(card, isBarehanded) {
   remainingMonsters--;
 
   playCard(card);
-  checkIfPlayerWon();
 }
 
 /**
@@ -370,6 +374,7 @@ function drinkPotion(card) {
   }
 
   let restoredHealth = Math.min(card.value, 20 - state.health);
+  lastPotionHadNoEffect = restoredHealth === 0;
   state.health = Math.min(20, state.health + card.value);
   canDrinkPotion = false;
 
@@ -384,6 +389,8 @@ function drinkPotion(card) {
 function playCard(card) {
   if (state.isGameOver) return;
   if (!card) return;
+
+  lastCardPlayed = card;
 
   state.currentRoom = state.currentRoom.filter(
     (roomCard) => roomCard.suit !== card.suit || roomCard.value !== card.value
@@ -784,12 +791,17 @@ state.subscribe("isGameOver", (isGameOver) => {
 state.subscribe("didWin", (didWin) => {
   if (didWin) {
     promptEl.textContent = "You win!";
+    scoreEl.textContent = `Score: ${calculateScore()}`;
+    scoreEl.style.display = "block";
   } else {
     if (state.isGameOver) {
       promptEl.textContent = "You died.";
+      scoreEl.textContent = `Score: ${calculateScore()}`;
+      scoreEl.style.display = "block";
     } else {
       promptEl.textContent =
         "Interact with 3 cards in the room or Run to proceed. Click objects to inspect.";
+      scoreEl.style.display = "none";
     }
   }
 });
@@ -810,12 +822,27 @@ settings.subscribe("showDeckContents", () => {
 
 /* GAME CHECKER FUNCTIONS */
 /**
- * Checks if the player has won the game and ends the game if so
+ * Calculates the final score when the game ends
+ * @returns {number} The final score
  */
-function checkIfPlayerWon() {
-  if (remainingMonsters <= 0) {
-    log("You defeated all monsters! You win!");
-    endGame(true);
+function calculateScore() {
+  if (!state.didWin) {
+    // Player died: subtract all remaining monster values from health (which is 0)
+    const remainingMonsterSum = [...state.deck, ...state.currentRoom]
+      .filter((card) => card.getType() === "monster")
+      .reduce((sum, card) => sum + card.value, 0);
+    return state.health - remainingMonsterSum;
+  } else {
+    // Player won: score is health
+    // Special case: if health was already 20 and last card was a potion with no effect, add potion value
+    if (
+      lastPotionHadNoEffect &&
+      lastCardPlayed &&
+      lastCardPlayed.getType() === "potion"
+    ) {
+      return state.health + lastCardPlayed.value;
+    }
+    return state.health;
   }
 }
 
@@ -823,6 +850,13 @@ function checkIfPlayerWon() {
  * Checks if the room is finished and draws the next room if so
  */
 function checkIfRoomFinished() {
+  // Check if all cards have been used (player wins)
+  if (state.currentRoom.length === 0 && state.deck.length === 0) {
+    log("You cleared the entire dungeon! You win!");
+    endGame(true);
+    return;
+  }
+
   if (state.currentRoom.length === 1) {
     const lastCard = state.currentRoom[0];
     // bring the remaining card to the top of the deck so it can be drawn again
@@ -884,6 +918,19 @@ function increaseWeaponChain() {
   }
 
   weaponChain.push(new Card("spade", 10));
+}
+
+function simulateWinningLastRoom() {
+  state.deck = [];
+  state.currentRoom = [
+    new Card("diamond", 2),
+    new Card("heart", 10),
+    new Card("heart", 3),
+    new Card("spade", 3)
+  ];
+  state.canRun = false;
+  remainingMonsters = 1;
+  log("Debug: Simulated a winning last room.");
 }
 
 /* EVENT LISTENERS */
