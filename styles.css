@@ -170,6 +170,50 @@ hr {
   mask-position: center;
 }
 
+.health-particle {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.9) 0%, rgba(255, 50, 50, 0) 70%);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: particle-rise 2s ease-out forwards;
+}
+
+@keyframes particle-rise {
+  0% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-40px) scale(0.5);
+  }
+}
+
+.health.potion-used::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(circle, rgba(255, 100, 100, 0.15) 0%, transparent 60%);
+  pointer-events: none;
+  animation: pulse-subtle 2s ease-in-out infinite;
+  -webkit-mask-image: url('assets/d20.png');
+  mask-image: url('assets/d20.png');
+  -webkit-mask-size: cover;
+  mask-size: cover;
+  -webkit-mask-position: center;
+  mask-position: center;
+}
+
+@keyframes pulse-subtle {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
+}
+
 #run-button {
   color: white;
   border-radius: 5px;

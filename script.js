@@ -189,6 +189,7 @@ let remainingMonsters = BASE_MONSTERS;
 let canDrinkPotion = true;
 let lastCardPlayed = null;
 let lastPotionHadNoEffect = false;
+let particleInterval = null;
 
 /* UTILITY FUNCTIONS */
 function capitalizeFirstLetter(str) {
@@ -206,6 +207,28 @@ function shuffle(array) {
     [array[i], array[j]] = [array[j], array[i]];
   }
   return array;
+}
+
+function spawnParticle() {
+  const particle = document.createElement("div");
+  particle.classList.add("health-particle");
+  particle.style.left = `${Math.random() * 72}px`;
+  particle.style.top = `${50 + Math.random() * 20}px`;
+  healthEl.appendChild(particle);
+  setTimeout(() => particle.remove(), 1000);
+}
+
+function startHealthParticles() {
+  if (particleInterval) return;
+  spawnParticle();
+  particleInterval = setInterval(spawnParticle, 250);
+}
+
+function stopHealthParticles() {
+  if (particleInterval) {
+    clearInterval(particleInterval);
+    particleInterval = null;
+  }
 }
 
 /* INITIALIZATION FUNCTIONS */
@@ -227,6 +250,8 @@ function initializeGame() {
   canDrinkPotion = true;
   lastCardPlayed = null;
   lastPotionHadNoEffect = false;
+  healthEl.classList.remove("potion-used");
+  stopHealthParticles();
 
   buildDeck();
   drawRoom();
@@ -380,6 +405,9 @@ function drinkPotion(card) {
   lastPotionHadNoEffect = restoredHealth === 0;
   state.health = Math.min(20, state.health + card.value);
   canDrinkPotion = false;
+
+  startHealthParticles();
+  healthEl.classList.add("potion-used");
 
   log(`Drank the ${card.getTitle()}, restored ${restoredHealth} health.`);
   playCard(card);
@@ -871,6 +899,8 @@ function checkIfRoomFinished() {
 
     drawRoom();
     canDrinkPotion = true;
+    healthEl.classList.remove("potion-used");
+    stopHealthParticles();
   }
 }
 
@@ -883,6 +913,7 @@ function endGame(didWin) {
   state.isGameOver = true;
   state.selectedObject = null;
   state.didWin = didWin;
+  stopHealthParticles();
 }
 
 /**
