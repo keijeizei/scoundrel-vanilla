@@ -58,7 +58,7 @@ button {
 
 button:disabled {
   color: #888;
-  background: #222;
+  background: #333;
   cursor: not-allowed;
 }
 
@@ -223,6 +223,7 @@ hr {
 
 #run-button:disabled {
   background: #222;
+  color: #555;
   cursor: not-allowed;
 }
 

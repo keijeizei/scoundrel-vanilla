@@ -1192,15 +1192,19 @@ state.subscribe("selectedObject", (newSelectedObject) => {
           fightMonster(newSelectedObject, true);
         cardSecondaryActionEl.textContent = "Fight with weapon";
         cardSecondaryActionEl.classList.add("green");
+        cardSecondaryActionEl.disabled = false;
         cardSecondaryActionEl.onclick = () =>
           fightMonster(newSelectedObject, false);
 
-        // hide secondary action if weapon cannot be used
-        if (
-          !state.weapon ||
-          state.weapon.durability <= newSelectedObject.value
-        ) {
-          cardSecondaryActionEl.style.display = "none";
+        // disable secondary action if weapon cannot be used
+        if (!state.weapon || state.weapon.durability <= newSelectedObject.value) {
+          cardSecondaryActionEl.textContent = !state.weapon
+            ? "No weapon equipped"
+            : "Not enough durability";
+
+          cardSecondaryActionEl.classList.remove("green");
+          cardSecondaryActionEl.disabled = true;
+          cardSecondaryActionEl.onclick = null;
         }
       } else if (type === "dead monster") {
         // hide actions if monster is already dead
