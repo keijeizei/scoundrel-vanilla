@@ -137,6 +137,10 @@ const MAX_WEAPON_DURABILITY = 15;
 const MAX_HEALTH = 20;
 const BASE_MONSTERS = 26;
 const ROOM_SIZE = 4;
+const DEAL_DURATION = 380;
+const DEAL_STAGGER = 90;
+const EQUIP_DURATION = 420;
+const POTION_DURATION = 480;
 const OVERLAP_MARGIN_MAP = [
   1, 1, 1, -1, -24, -36, -43, -48, -52, -55, -57, -59,
 ];
@@ -199,6 +203,13 @@ let canDrinkPotion = true;
 let lastCardPlayed = null;
 let lastPotionHadNoEffect = false;
 let particleInterval = null;
+let dealingSlots = new Set();
+let activeDeals = [];
+let dealGeneration = 0;
+let activeEquipAnimation = null;
+let activePotionAnimation = null;
+let activeDissolves = [];
+let fadingDeadMonster = null;
 
 /* UTILITY FUNCTIONS */
 function capitalizeFirstLetter(str) {
@@ -240,6 +251,139 @@ function stopHealthParticles() {
   }
 }
 
+function prefersReducedMotion() {
+  return (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+/**
+ * Cancels any in-flight deal animations and clears their temporary elements.
+ */
+function cancelDealAnimations() {
+  dealGeneration++;
+  dealingSlots.clear();
+  const deals = activeDeals;
+  activeDeals = [];
+  deals.forEach(({ animation, flyingCard }) => {
+    animation.cancel();
+    flyingCard.remove();
+  });
+}
+
+/**
+ * Cancels any in-flight weapon equip animation and restores the real weapon card.
+ */
+function cancelEquipAnimation() {
+  if (!activeEquipAnimation) return;
+  activeEquipAnimation.animation.cancel();
+}
+
+/**
+ * Cancels any in-flight potion animation and removes its temporary card.
+ */
+function cancelPotionAnimation() {
+  if (!activePotionAnimation) return;
+  activePotionAnimation.animation.cancel();
+}
+
+/**
+ * Removes any in-flight burning dissolve overlays and ember sparks.
+ */
+function cancelDissolveAnimations() {
+  activeDissolves.forEach((el) => {
+    el.getAnimations().forEach((animation) => animation.cancel());
+    el.remove();
+  });
+  activeDissolves = [];
+}
+
+/**
+ * Spawns a few ember sparks rising off a burning card.
+ * @param {DOMRect} rect - The burning card's bounding box
+ */
+function spawnBurnEmbers(rect) {
+  for (let i = 0; i < 10; i++) {
+    const ember = document.createElement("div");
+    ember.classList.add("burn-ember");
+
+    const xFraction = Math.random();
+    const yFraction = Math.random();
+    const size = 2 + Math.random() * 3;
+    ember.style.left = `${rect.left + xFraction * rect.width}px`;
+    ember.style.top = `${rect.top + yFraction * rect.height}px`;
+    ember.style.width = `${size}px`;
+    ember.style.height = `${size}px`;
+    document.body.appendChild(ember);
+    activeDissolves.push(ember);
+
+    const drift = (Math.random() - 0.5) * 20;
+    const rise = 25 + Math.random() * 45;
+    const animation = ember.animate(
+      [
+        { opacity: 0, transform: "translate(0, 0) scale(0.6)" },
+        { opacity: 1, offset: 0.15 },
+        {
+          opacity: 0,
+          transform: `translate(${drift}px, ${-rise}px) scale(0.3)`,
+        },
+      ],
+      {
+        duration: 400 + Math.random() * 300,
+        delay: yFraction * 350,
+        easing: "ease-out",
+        fill: "both",
+      }
+    );
+
+    animation.onfinish = () => {
+      ember.remove();
+      activeDissolves = activeDissolves.filter((el) => el !== ember);
+    };
+  }
+}
+
+/**
+ * Dissolves a defeated monster card from top to bottom using a fixed-position
+ * clone, so clearing the room slot cannot interrupt it.
+ * @param {Card} card - The monster card to dissolve
+ */
+function dissolveMonsterCard(card) {
+  if (prefersReducedMotion()) return;
+
+  const slotIndex = state.currentRoom.indexOf(card);
+  const slotEl = slotIndex !== -1 ? roomEl.children[slotIndex] : null;
+  if (!slotEl) return;
+
+  const rect = slotEl.getBoundingClientRect();
+  const ghost = slotEl.cloneNode(true);
+  ghost.classList.remove("deal-pending", "deal-reveal");
+  ghost.classList.add("dissolving");
+  Object.assign(ghost.style, {
+    position: "fixed",
+    left: `${rect.left}px`,
+    top: `${rect.top}px`,
+    width: `${rect.width}px`,
+    height: `${rect.height}px`,
+    margin: "0",
+    pointerEvents: "none",
+    zIndex: "999",
+  });
+  document.body.appendChild(ghost);
+  activeDissolves.push(ghost);
+  spawnBurnEmbers(rect);
+
+  ghost.addEventListener(
+    "animationend",
+    () => {
+      ghost.remove();
+      activeDissolves = activeDissolves.filter((el) => el !== ghost);
+    },
+    { once: true }
+  );
+}
+
 /* INITIALIZATION FUNCTIONS */
 /**
  * Loads and decodes an image so it can be painted without delay.
@@ -275,6 +419,11 @@ function preloadAssets() {
 
 function initializeGame() {
   console.log("Easy mode:", easyMode);
+  cancelDealAnimations();
+  cancelEquipAnimation();
+  cancelPotionAnimation();
+  cancelDissolveAnimations();
+  fadingDeadMonster = null;
 
   // game state
   state.health = MAX_HEALTH;
@@ -319,11 +468,234 @@ function buildDeck() {
 }
 
 /**
- * Draws the room cards from the deck and calls the update function
+ * Draws the room cards from the deck
  */
 function drawRoom() {
-  state.currentRoom = state.deck.slice(0, ROOM_SIZE);
+  const nextRoom = state.deck.slice(0, ROOM_SIZE);
   state.deck = state.deck.slice(ROOM_SIZE);
+  setRoomWithDealAnimation(nextRoom);
+}
+
+/**
+ * Replaces the room and animates the newly dealt cards from the deck.
+ * @param {Array<Card|null>} nextRoom - The 4 slots of the new room
+ */
+function setRoomWithDealAnimation(nextRoom) {
+  cancelDealAnimations();
+
+  const previousRoom = state.currentRoom;
+  // Slots whose card changed are newly dealt (the leftover card stays put)
+  const newSlots = nextRoom.reduce((slots, card, i) => {
+    if (card !== previousRoom[i]) slots.push(i);
+    return slots;
+  }, []);
+
+  const shouldAnimate = newSlots.length > 0 && !prefersReducedMotion();
+  if (shouldAnimate) {
+    newSlots.forEach((slot) => dealingSlots.add(slot));
+  }
+
+  state.currentRoom = nextRoom;
+
+  if (shouldAnimate) {
+    dealCardsIntoRoom(newSlots);
+  }
+}
+
+/**
+ * Flies a card back from the deck to each newly dealt room slot, then reveals
+ * the real card face once the back lands.
+ * @param {number[]} slots - Room slot indices to animate
+ */
+function dealCardsIntoRoom(slots) {
+  const generation = dealGeneration;
+  const deckRect = cardCounterEl.getBoundingClientRect();
+
+  slots.forEach((slotIndex, order) => {
+    const targetEl = roomEl.children[slotIndex];
+    if (!targetEl) return;
+
+    const targetRect = targetEl.getBoundingClientRect();
+    const flyingCard = document.createElement("div");
+    flyingCard.classList.add("card", "back", "dealing-card");
+    flyingCard.style.left = `${deckRect.left}px`;
+    flyingCard.style.top = `${deckRect.top}px`;
+    flyingCard.style.width = `${deckRect.width}px`;
+    flyingCard.style.height = `${deckRect.height}px`;
+    document.body.appendChild(flyingCard);
+
+    const dx = targetRect.left - deckRect.left;
+    const dy = targetRect.top - deckRect.top;
+    const rotation = order % 2 === 0 ? -8 : 8;
+
+    const animation = flyingCard.animate(
+      [
+        { transform: "translate(0, 0) rotate(0deg)" },
+        {
+          transform: `translate(${dx}px, ${dy}px) rotate(${rotation}deg)`,
+          offset: 0.85,
+        },
+        { transform: `translate(${dx}px, ${dy}px) rotate(0deg)` },
+      ],
+      {
+        duration: DEAL_DURATION,
+        delay: order * DEAL_STAGGER,
+        easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+        fill: "both",
+      }
+    );
+
+    const deal = { animation, flyingCard, slotIndex, generation };
+    activeDeals.push(deal);
+
+    const finish = (reveal) => {
+      flyingCard.remove();
+      activeDeals = activeDeals.filter((d) => d !== deal);
+      if (generation !== dealGeneration) return;
+      dealingSlots.delete(slotIndex);
+      if (!reveal) return;
+
+      const slotEl = roomEl.children[slotIndex];
+      if (slotEl) {
+        slotEl.classList.remove("deal-pending");
+        slotEl.classList.add("deal-reveal");
+      }
+    };
+
+    animation.onfinish = () => finish(true);
+    animation.oncancel = () => finish(false);
+  });
+}
+
+/**
+ * Flies a clone of the equipped weapon card from its room slot into the weapon
+ * slot, then reveals the real weapon card.
+ * @param {DOMRect} sourceRect - Bounding box of the room card being equipped
+ */
+function animateWeaponEquip(sourceRect) {
+  cancelEquipAnimation();
+  if (prefersReducedMotion()) return;
+
+  const targetEl = weaponEl.firstElementChild;
+  if (!targetEl) return;
+
+  const targetRect = targetEl.getBoundingClientRect();
+  const flyingCard = targetEl.cloneNode(true);
+  flyingCard.classList.add("equipping-card");
+  Object.assign(flyingCard.style, {
+    position: "fixed",
+    left: `${sourceRect.left}px`,
+    top: `${sourceRect.top}px`,
+    width: `${sourceRect.width}px`,
+    height: `${sourceRect.height}px`,
+    margin: "0",
+    pointerEvents: "none",
+    zIndex: "1000",
+  });
+  document.body.appendChild(flyingCard);
+  targetEl.classList.add("equip-pending");
+
+  const dx = targetRect.left - sourceRect.left;
+  const dy = targetRect.top - sourceRect.top;
+  const animation = flyingCard.animate(
+    [
+      { transform: "translate(0, 0) rotate(0deg) scale(1)" },
+      {
+        transform: `translate(${dx * 0.5}px, ${dy * 0.5 - 18}px) rotate(-6deg) scale(1.1)`,
+        offset: 0.55,
+      },
+      { transform: `translate(${dx}px, ${dy}px) rotate(0deg) scale(1)` },
+    ],
+    {
+      duration: EQUIP_DURATION,
+      easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+      fill: "both",
+    }
+  );
+
+  const equip = { animation, flyingCard, targetEl };
+  activeEquipAnimation = equip;
+
+  const finish = (reveal) => {
+    if (activeEquipAnimation !== equip) return;
+    activeEquipAnimation = null;
+    flyingCard.remove();
+    targetEl.classList.remove("equip-pending");
+    if (reveal && targetEl.isConnected) {
+      targetEl.classList.add("equip-reveal");
+    }
+  };
+
+  animation.onfinish = () => finish(true);
+  animation.oncancel = () => finish(false);
+}
+
+/**
+ * Flies a clone of the used potion card from the room to the d20, fading out
+ * and shrinking slightly as it arrives.
+ * @param {HTMLElement} sourceEl - The room element of the potion card
+ */
+function animatePotionUse(sourceEl) {
+  cancelPotionAnimation();
+  if (prefersReducedMotion()) return;
+
+  const sourceRect = sourceEl.getBoundingClientRect();
+  const healthRect = healthEl.getBoundingClientRect();
+  const flyingCard = sourceEl.cloneNode(true);
+  flyingCard.classList.remove("deal-pending", "deal-reveal");
+  flyingCard.classList.add("using-potion");
+  Object.assign(flyingCard.style, {
+    position: "fixed",
+    left: `${sourceRect.left}px`,
+    top: `${sourceRect.top}px`,
+    width: `${sourceRect.width}px`,
+    height: `${sourceRect.height}px`,
+    margin: "0",
+    pointerEvents: "none",
+    zIndex: "1000",
+  });
+  document.body.appendChild(flyingCard);
+
+  const dx =
+    healthRect.left +
+    healthRect.width / 2 -
+    (sourceRect.left + sourceRect.width / 2);
+  const dy =
+    healthRect.top +
+    healthRect.height / 2 -
+    (sourceRect.top + sourceRect.height / 2);
+
+  const animation = flyingCard.animate(
+    [
+      { opacity: 1, transform: "translate(0, 0) rotate(0deg) scale(1)" },
+      {
+        opacity: 0.85,
+        transform: `translate(${dx * 0.55}px, ${dy * 0.55 - 12}px) rotate(-5deg) scale(0.9)`,
+        offset: 0.55,
+      },
+      {
+        opacity: 0,
+        transform: `translate(${dx}px, ${dy}px) rotate(0deg) scale(0.6)`,
+      },
+    ],
+    {
+      duration: POTION_DURATION,
+      easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+      fill: "both",
+    }
+  );
+
+  const potion = { animation, flyingCard };
+  activePotionAnimation = potion;
+
+  const finish = () => {
+    if (activePotionAnimation !== potion) return;
+    activePotionAnimation = null;
+    flyingCard.remove();
+  };
+
+  animation.onfinish = finish;
+  animation.oncancel = finish;
 }
 
 /* PLAYER ACTIONS */
@@ -389,14 +761,13 @@ function fightMonster(card, isBarehanded) {
       log(`Defeated the ${card.getTitle()}.`);
     }
     state.weapon.durability = card.value;
-    state.weaponChain = [
-      ...state.weaponChain,
-      new DeadMonster(card.suit, card.value, false),
-    ];
+    fadingDeadMonster = new DeadMonster(card.suit, card.value, false);
+    state.weaponChain = [...state.weaponChain, fadingDeadMonster];
   }
 
   remainingMonsters--;
 
+  dissolveMonsterCard(card);
   playCard(card);
 }
 
@@ -414,8 +785,22 @@ function equipWeapon(card) {
   }
 
   state.selectedObject = null;
+  // Capture the room card's position before playCard() empties its slot.
+  const cardIndex = state.currentRoom.indexOf(card);
+  const sourceEl = cardIndex !== -1 ? roomEl.children[cardIndex] : null;
+  const sourceRect =
+    sourceEl && !dealingSlots.has(cardIndex)
+      ? sourceEl.getBoundingClientRect()
+      : null;
+
+  // Assigning state.weapon first lays out the weapon slot and divider, so the
+  // flight lands on the card's final position.
   state.weapon = new Weapon(card.suit, card.value, true);
   state.weaponChain = [];
+
+  if (sourceRect) {
+    animateWeaponEquip(sourceRect);
+  }
 
   log(`Equipped the ${card.getTitle()}.`);
   playCard(card);
@@ -435,22 +820,30 @@ function drinkPotion(card) {
   }
 
   state.selectedObject = null;
+  // Capture the room card element before playCard() empties its slot.
+  const cardIndex = state.currentRoom.indexOf(card);
+  const sourceEl =
+    cardIndex !== -1 && !dealingSlots.has(cardIndex)
+      ? roomEl.children[cardIndex]
+      : null;
 
   if (!canDrinkPotion) {
     log(`Drank the ${card.getTitle()}, but it had no effect.`);
-    playCard(card);
-    return;
+  } else {
+    const restoredHealth = Math.min(card.value, 20 - state.health);
+    lastPotionHadNoEffect = restoredHealth === 0;
+    state.health = Math.min(20, state.health + card.value);
+    canDrinkPotion = false;
+
+    startHealthParticles();
+    healthEl.classList.add("potion-used");
+
+    log(`Drank the ${card.getTitle()}, restored ${restoredHealth} health.`);
   }
 
-  let restoredHealth = Math.min(card.value, 20 - state.health);
-  lastPotionHadNoEffect = restoredHealth === 0;
-  state.health = Math.min(20, state.health + card.value);
-  canDrinkPotion = false;
-
-  startHealthParticles();
-  healthEl.classList.add("potion-used");
-
-  log(`Drank the ${card.getTitle()}, restored ${restoredHealth} health.`);
+  if (sourceEl) {
+    animatePotionUse(sourceEl);
+  }
   playCard(card);
 }
 
@@ -524,6 +917,9 @@ function updateRoomUI() {
     if (card) {
       const el = createCardElement(card);
       el.onclick = () => selectObject(card);
+      if (dealingSlots.has(i)) {
+        el.classList.add("deal-pending");
+      }
       roomEl.appendChild(el);
     } else {
       roomEl.appendChild(createEmptyCardElement());
@@ -549,14 +945,20 @@ function updateWeaponChainUI() {
       }
       mCard.style.marginLeft = `${overlapMargin}px`;
 
+      if (monster === fadingDeadMonster) {
+        mCard.classList.add("dead-monster-fade-in");
+      }
+
       weaponMonstersEl.appendChild(mCard);
     });
   } else {
     weaponMonstersEl.style.display = "none";
   }
+  fadingDeadMonster = null;
 }
 
 function updateWeaponUI() {
+  cancelEquipAnimation();
   weaponEl.innerHTML = "";
 
   if (state.weapon) {
@@ -952,7 +1354,7 @@ function checkIfRoomFinished() {
     );
     state.deck = state.deck.slice(ROOM_SIZE - 1);
     nextRoom.splice(lastCardIndex, 0, lastCard);
-    state.currentRoom = nextRoom;
+    setRoomWithDealAnimation(nextRoom);
 
     state.canRun = true;
     canDrinkPotion = true;
