@@ -140,6 +140,14 @@ const OVERLAP_MARGIN_MAP = [
   1, 1, 1, -1, -24, -36, -43, -48, -52, -55, -57, -59,
 ];
 const MAX_OVERLAP_MARGIN = -60;
+const CARD_ASSET_PATHS = suits.flatMap((suit) =>
+  Array.from({ length: 13 }, (_, i) => `assets/deck/${suit}-${i + 2}.png`)
+);
+const OTHER_ASSET_PATHS = ["assets/d20.png", "assets/settings.png"];
+
+// Keep strong references to preloaded images so the browser retains their
+// decoded bitmaps; otherwise CSS backgrounds can need decoding again later.
+const preloadedImages = new Map();
 
 /* UI ELEMENTS */
 const healthEl = document.getElementById("health");
@@ -232,6 +240,38 @@ function stopHealthParticles() {
 }
 
 /* INITIALIZATION FUNCTIONS */
+/**
+ * Loads and decodes an image so it can be painted without delay.
+ * Resolves even on failure so a missing asset never blocks the game.
+ */
+function preloadImage(src) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      if (typeof img.decode === "function") {
+        img.decode().catch(() => {}).finally(resolve);
+      } else {
+        resolve();
+      }
+    };
+    img.onerror = () => {
+      preloadedImages.delete(src);
+      resolve();
+    };
+    img.src = src;
+    preloadedImages.set(src, img);
+  });
+}
+
+/**
+ * Preloads and decodes every card and UI asset up front.
+ */
+function preloadAssets() {
+  return Promise.all(
+    [...CARD_ASSET_PATHS, ...OTHER_ASSET_PATHS].map(preloadImage)
+  );
+}
+
 function initializeGame() {
   console.log("Easy mode:", easyMode);
 
@@ -1016,4 +1056,6 @@ restartButtonSettingsEl.onclick = () => {
   initializeGame();
 };
 
-initializeGame();
+// Wait until all card artwork is loaded and decoded before showing the first
+// room, so cards render together instantly from the very first frame.
+preloadAssets().then(initializeGame);
