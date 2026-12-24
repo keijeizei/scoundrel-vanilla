@@ -970,6 +970,8 @@ function updateWeaponChainUI() {
   } else {
     weaponMonstersEl.style.display = "none";
   }
+  dividerEl.style.display =
+    state.weapon && state.weaponChain.length > 0 ? "block" : "none";
   fadingDeadMonster = null;
 }
 
@@ -981,7 +983,8 @@ function updateWeaponUI() {
     const weaponCard = createCardElement(state.weapon);
     weaponEl.appendChild(weaponCard);
 
-    dividerEl.style.display = "block";
+    dividerEl.style.display =
+      state.weaponChain.length > 0 ? "block" : "none";
   } else {
     dividerEl.style.display = "none";
   }
