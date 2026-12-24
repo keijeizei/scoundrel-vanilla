@@ -136,6 +136,7 @@ const faceValuesNames = {
 const MAX_WEAPON_DURABILITY = 15;
 const MAX_HEALTH = 20;
 const BASE_MONSTERS = 26;
+const ROOM_SIZE = 4;
 const OVERLAP_MARGIN_MAP = [
   1, 1, 1, -1, -24, -36, -43, -48, -52, -55, -57, -59,
 ];
@@ -321,8 +322,8 @@ function buildDeck() {
  * Draws the room cards from the deck and calls the update function
  */
 function drawRoom() {
-  state.currentRoom = state.deck.slice(0, 4);
-  state.deck = state.deck.slice(4);
+  state.currentRoom = state.deck.slice(0, ROOM_SIZE);
+  state.deck = state.deck.slice(ROOM_SIZE);
 }
 
 /* PLAYER ACTIONS */
@@ -463,9 +464,15 @@ function playCard(card) {
 
   lastCardPlayed = card;
 
-  state.currentRoom = state.currentRoom.filter(
-    (roomCard) => roomCard.suit !== card.suit || roomCard.value !== card.value
+  const cardIndex = state.currentRoom.findIndex(
+    (roomCard) =>
+      roomCard && roomCard.suit === card.suit && roomCard.value === card.value
   );
+  if (cardIndex !== -1) {
+    const nextRoom = [...state.currentRoom];
+    nextRoom[cardIndex] = null;
+    state.currentRoom = nextRoom;
+  }
 
   // disable Run action after playing a card
   state.canRun = false;
@@ -482,7 +489,7 @@ function runAway() {
     return;
   }
 
-  state.deck = [...state.deck, ...state.currentRoom];
+  state.deck = [...state.deck, ...state.currentRoom.filter(Boolean)];
   state.canRun = false;
   state.selectedObject = null;
 
@@ -507,22 +514,20 @@ function takeDamage(amount) {
 /* UI FUNCTIONS */
 /**
  * Updates the room UI with the current room cards.
- * Clears the room element and populates it with card elements based on the new room state.
- * If the room has fewer than 4 cards, empty card elements are added to fill the space.
+ * Each room slot renders its card, or an empty card if that slot has been played.
  */
 function updateRoomUI() {
   roomEl.innerHTML = "";
 
-  state.currentRoom.forEach((card) => {
-    const el = createCardElement(card);
-    el.onclick = () => selectObject(card);
-    roomEl.appendChild(el);
-  });
-
-  const emptyCardCount = 4 - state.currentRoom.length;
-  for (let i = 0; i < emptyCardCount; i++) {
-    const emptyCard = createEmptyCardElement();
-    roomEl.appendChild(emptyCard);
+  for (let i = 0; i < ROOM_SIZE; i++) {
+    const card = state.currentRoom[i];
+    if (card) {
+      const el = createCardElement(card);
+      el.onclick = () => selectObject(card);
+      roomEl.appendChild(el);
+    } else {
+      roomEl.appendChild(createEmptyCardElement());
+    }
   }
 }
 
@@ -651,7 +656,9 @@ function updateDeckContentsUI() {
         ) ||
         state.currentRoom.some(
           (roomCard) =>
-            roomCard.suit === card.suit && roomCard.value === card.value
+            roomCard &&
+            roomCard.suit === card.suit &&
+            roomCard.value === card.value
         );
 
       cell.innerHTML = isInDeck ? "&#10003;" : "";
@@ -903,7 +910,7 @@ function calculateScore() {
   if (!state.didWin) {
     // Player died: subtract all remaining monster values from health (which is 0)
     const remainingMonsterSum = [...state.deck, ...state.currentRoom]
-      .filter((card) => card.getType() === "monster")
+      .filter((card) => card && card.getType() === "monster")
       .reduce((sum, card) => sum + card.value, 0);
     return state.health - remainingMonsterSum;
   } else {
@@ -921,23 +928,33 @@ function calculateScore() {
 }
 
 /**
- * Checks if the room is finished and draws the next room if so
+ * Checks if the room is finished and refills it if so, keeping any remaining
+ * card in its original slot
  */
 function checkIfRoomFinished() {
+  const remainingCards = state.currentRoom.filter(Boolean);
+
   // Check if all cards have been used (player wins)
-  if (state.currentRoom.length === 0 && state.deck.length === 0) {
+  if (remainingCards.length === 0 && state.deck.length === 0) {
     log("You cleared the entire dungeon! You win!");
     endGame(true);
     return;
   }
 
-  if (state.currentRoom.length === 1) {
-    const lastCard = state.currentRoom[0];
-    // bring the remaining card to the top of the deck so it can be drawn again
-    state.deck = [lastCard, ...state.deck];
-    state.canRun = true;
+  if (remainingCards.length === 1) {
+    const lastCard = remainingCards[0];
+    const lastCardIndex = state.currentRoom.indexOf(lastCard);
 
-    drawRoom();
+    // fill the emptied slots from the deck while keeping the last card in place
+    const nextRoom = Array.from(
+      { length: ROOM_SIZE - 1 },
+      (_, i) => state.deck[i] || null
+    );
+    state.deck = state.deck.slice(ROOM_SIZE - 1);
+    nextRoom.splice(lastCardIndex, 0, lastCard);
+    state.currentRoom = nextRoom;
+
+    state.canRun = true;
     canDrinkPotion = true;
     healthEl.classList.remove("potion-used");
     stopHealthParticles();
