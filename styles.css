@@ -541,11 +541,45 @@ hr {
   padding: 2px;
 }
 
-#log {
+.log-container {
   margin: 48px 0;
   font-size: 0.9rem;
   min-height: 40px;
+}
+
+#log {
+  margin: 0;
   white-space: pre-wrap;
+}
+
+#log + .text-link {
+  margin-top: 6px;
+}
+
+a.text-link,
+a.text-link:visited,
+button.text-link {
+  background: none;
+  border: none;
+  border-radius: 0;
+  color: white;
+  cursor: pointer;
+  font: inherit;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  text-decoration: underline;
+  width: auto;
+}
+
+a.text-link:hover,
+button.text-link:hover {
+  background: none;
+  color: white;
+}
+
+.text-link[hidden] {
+  display: none;
 }
 
 .weapon-chain {

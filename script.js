@@ -173,6 +173,7 @@ const cardSecondaryActionEl = document.getElementById("secondary-action");
 const roomEl = document.getElementById("room");
 const deckContentsEl = document.getElementById("deck-contents");
 const logEl = document.getElementById("log");
+const logHistoryToggleEl = document.getElementById("log-history-toggle");
 const runBtn = document.getElementById("run-button");
 
 const settingsBtn = document.getElementById("settings");
@@ -208,6 +209,7 @@ let activeEquipAnimation = null;
 let activePotionAnimation = null;
 let activeDissolves = [];
 let fadingDeadMonster = null;
+let isLogHistoryExpanded = false;
 
 /* UTILITY FUNCTIONS */
 function capitalizeFirstLetter(str) {
@@ -443,6 +445,7 @@ function initializeGame() {
   state.weapon = null;
   state.weaponChain = [];
   state.logs = "";
+  isLogHistoryExpanded = false;
   state.canRun = true;
   state.isGameOver = false;
   state.didWin = null;
@@ -1271,10 +1274,36 @@ state.subscribe("canRun", (newCanRun) => {
 });
 
 /**
+ * Renders the log, showing only the latest entry unless full history is expanded
+ */
+function renderLog() {
+  const lines = state.logs
+    .split("\n")
+    .filter((line) => line.trim() !== "");
+  const hasHistory = lines.length > 1;
+
+  if (!hasHistory) {
+    isLogHistoryExpanded = false;
+  }
+
+  const visibleLines = isLogHistoryExpanded ? lines : lines.slice(0, 1);
+  logEl.innerHTML = visibleLines.join("\n");
+  logHistoryToggleEl.hidden = !hasHistory;
+  logHistoryToggleEl.textContent = isLogHistoryExpanded
+    ? "Hide full history"
+    : "Show full history";
+}
+
+/**
  * Updates the log UI with the current logs
  */
-state.subscribe("logs", (newLog) => {
-  logEl.innerHTML = newLog;
+state.subscribe("logs", () => {
+  renderLog();
+});
+
+logHistoryToggleEl.addEventListener("click", () => {
+  isLogHistoryExpanded = !isLogHistoryExpanded;
+  renderLog();
 });
 
 /**

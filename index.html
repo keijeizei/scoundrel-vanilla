@@ -54,7 +54,17 @@
         <button class="action-button" id="secondary-action"></button>
       </div>
       <table id="deck-contents"></table>
-      <p id="log"></p>
+      <div class="log-container">
+        <p id="log"></p>
+        <button
+          type="button"
+          class="text-link"
+          id="log-history-toggle"
+          hidden
+        >
+          Show full history
+        </button>
+      </div>
       <hr />
       <div class="help">
         <h1>How to play</h1>
@@ -132,7 +142,7 @@
         <h3>❤️ Heart: Potion</h3>
         <p>Drinking a potion restores health up to the card value.</p>
         <ul>
-          <li>Your maximum health is 20.</li>
+          <li>Your maximum health is <strong class="highlight-health">20</strong>.</li>
           <li>You cannot take more than 1 potion per room.</li>
         </ul>
         <div
@@ -221,7 +231,7 @@
             potion, your score will be 20 plus the potion's value.
           </li>
         </ul>
-        <p><a href="#top">Back to Top</a></p>
+        <p><a href="#top" class="text-link">Back to Top</a></p>
       </div>
     </div>
 
