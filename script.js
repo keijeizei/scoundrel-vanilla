@@ -16,15 +16,13 @@ class Card {
       case "spade":
       case "club":
         if (state.weapon) {
-          return `Deals ${this.value} damage. Weapon needs at least ${
-            this.value + 1
-          } durability to be used. Reduces weapon durability to ${this.value}.`;
+          return `Deals ${highlight(this.value, "damage")} damage. Weapon needs at least ${highlight(this.value + 1, "durability")} durability to be used. Reduces weapon durability to ${highlight(this.value, "durability")}.`;
         }
-        return `Deals ${this.value} damage.`;
+        return `Deals ${highlight(this.value, "damage")} damage.`;
       case "diamond":
-        return `Deals ${this.value} attack to a monster. Durability will be reduced when used with a monster.`;
+        return `Deals ${highlight(this.value, "attack")} attack to a monster. Durability will be reduced when used with a monster.`;
       case "heart":
-        return `Restores up to ${this.value} health. Potions can only be used once per room.`;
+        return `Restores up to ${highlight(this.value, "health")} health. Potions can only be used once per room.`;
     }
   }
 
@@ -53,7 +51,7 @@ class Weapon extends Card {
   }
 
   getDescription() {
-    return `Weapon with ${this.value} attack. Current durability is ${this.durability}.`;
+    return `Weapon with ${highlight(this.value, "attack")} attack. Current durability is ${highlight(this.durability, "durability")}.`;
   }
 }
 
@@ -214,6 +212,19 @@ let fadingDeadMonster = null;
 /* UTILITY FUNCTIONS */
 function capitalizeFirstLetter(str) {
   return str.charAt(0).toUpperCase() + str.slice(1);
+}
+
+/**
+ * Wraps a stat or card name in styled markup for descriptions and logs.
+ * Callers only pass hardcoded strings and numbers (no user input).
+ * @param {number|string} value
+ * @param {string} type - "damage" | "durability" | "health" | "attack" | "name"
+ * @param {string} [extraClass] - Optional extra class, e.g. a card suit
+ * @returns {string}
+ */
+function highlight(value, type, extraClass = "") {
+  const className = extraClass ? ` ${extraClass}` : "";
+  return `<strong class="highlight-${type}${className}">${value}</strong>`;
 }
 
 function getHealthGlowColor(health) {
@@ -730,13 +741,11 @@ function fightMonster(card, isBarehanded) {
   if (isBarehanded) {
     const didSurvive = takeDamage(card.value);
     if (!didSurvive) {
-      log(`Fought the ${card.getTitle()} barehanded but did not survive.`);
+      log(`Fought the ${highlight(card.getTitle(), "name", card.suit)} barehanded but did not survive.`);
       return;
     }
     log(
-      `Defeated the ${card.getTitle()} barehanded and took ${
-        card.value
-      } damage.`
+      `Defeated the ${highlight(card.getTitle(), "name", card.suit)} barehanded and took ${highlight(card.value, "damage")} damage.`
     );
   } else {
     if (!state.weapon) {
@@ -753,12 +762,14 @@ function fightMonster(card, isBarehanded) {
     if (excess > 0) {
       const didSurvive = takeDamage(excess);
       if (!didSurvive) {
-        log(`Fought the ${card.getTitle()} but did not survive.`);
+        log(`Fought the ${highlight(card.getTitle(), "name", card.suit)} but did not survive.`);
         return;
       }
-      log(`Defeated the ${card.getTitle()}, but took ${excess} excess damage.`);
+      log(
+        `Defeated the ${highlight(card.getTitle(), "name", card.suit)}, but took ${highlight(excess, "damage")} excess damage.`
+      );
     } else {
-      log(`Defeated the ${card.getTitle()}.`);
+      log(`Defeated the ${highlight(card.getTitle(), "name", card.suit)}.`);
     }
     state.weapon.durability = card.value;
     fadingDeadMonster = new DeadMonster(card.suit, card.value, false);
@@ -802,7 +813,7 @@ function equipWeapon(card) {
     animateWeaponEquip(sourceRect);
   }
 
-  log(`Equipped the ${card.getTitle()}.`);
+  log(`Equipped the ${highlight(card.getTitle(), "name", card.suit)}.`);
   playCard(card);
 }
 
@@ -828,7 +839,7 @@ function drinkPotion(card) {
       : null;
 
   if (!canDrinkPotion) {
-    log(`Drank the ${card.getTitle()}, but it had no effect.`);
+    log(`Drank the ${highlight(card.getTitle(), "name", card.suit)}, but it had no effect.`);
   } else {
     const restoredHealth = Math.min(card.value, 20 - state.health);
     lastPotionHadNoEffect = restoredHealth === 0;
@@ -838,7 +849,9 @@ function drinkPotion(card) {
     startHealthParticles();
     healthEl.classList.add("potion-used");
 
-    log(`Drank the ${card.getTitle()}, restored ${restoredHealth} health.`);
+    log(
+      `Drank the ${highlight(card.getTitle(), "name", card.suit)}, restored ${highlight(restoredHealth, "health")} health.`
+    );
   }
 
   if (sourceEl) {
@@ -1164,11 +1177,13 @@ state.subscribe("selectedObject", (newSelectedObject) => {
       cardPrimaryActionEl.classList.remove("red", "green", "orange");
       cardSecondaryActionEl.classList.remove("red", "green", "orange");
 
+      cardNameEl.classList.remove("heart", "diamond", "spade", "club");
+      cardNameEl.classList.add(newSelectedObject.suit);
       cardNameEl.textContent = newSelectedObject.getTitle();
       cardTypeEl.textContent = capitalizeFirstLetter(
         newSelectedObject.getType()
       );
-      cardDescriptionEl.textContent = newSelectedObject.getDescription();
+      cardDescriptionEl.innerHTML = newSelectedObject.getDescription();
 
       if (type === "monster") {
         cardPrimaryActionEl.textContent = "Fight barehanded";
@@ -1213,6 +1228,7 @@ state.subscribe("selectedObject", (newSelectedObject) => {
         cardSecondaryActionEl.style.display = "none";
       }
     } else {
+      cardNameEl.classList.remove("heart", "diamond", "spade", "club");
       // show description for health, deck or equipped weapon
       switch (newSelectedObject) {
         case "health":
@@ -1254,7 +1270,7 @@ state.subscribe("canRun", (newCanRun) => {
  * Updates the log UI with the current logs
  */
 state.subscribe("logs", (newLog) => {
-  logEl.textContent = newLog;
+  logEl.innerHTML = newLog;
 });
 
 /**

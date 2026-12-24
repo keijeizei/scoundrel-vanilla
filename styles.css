@@ -276,6 +276,52 @@ hr {
   margin: 10px 0;
 }
 
+/* Highlighted stats and card names in descriptions and logs */
+.highlight-name,
+.highlight-damage,
+.highlight-health,
+.highlight-attack,
+.highlight-durability {
+  font-weight: bold;
+}
+
+.highlight-name {
+  color: #fff;
+}
+
+.highlight-name.heart,
+#card-name.heart {
+  color: #ff5555;
+}
+
+.highlight-name.diamond,
+#card-name.diamond {
+  color: #ffa500;
+}
+
+.highlight-name.spade,
+.highlight-name.club,
+#card-name.spade,
+#card-name.club {
+  color: #fff;
+}
+
+.highlight-damage {
+  color: #ff5555;
+}
+
+.highlight-health {
+  color: #55dd88;
+}
+
+.highlight-attack {
+  color: #ffa500;
+}
+
+.highlight-durability {
+  color: #f2c14e;
+}
+
 /* Card styles */
 .card {
   width: 60px;
